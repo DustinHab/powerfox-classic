@@ -17,6 +17,10 @@ on:
         default: 'none'
         type: choice
         options: [none, generate, use]
+      opt:
+        description: 'Optimization level for --enable-optimize'
+        required: true
+        default: '-O3'
       pgo_data:
         description: 'For pgo=use: name of the profile archive in powerfox-sdk (without .tar.*)'
         required: false
@@ -199,9 +203,10 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.ccache
-          key: ccache-g4-${{ inputs.pgo }}-${{ github.run_id }}
+          key: ccache-g4-${{ inputs.pgo }}${{ inputs.opt }}-${{ github.run_id }}
           # Separate caches per mode, so instrumented objects do not push out the normal ones.
           restore-keys: |
+            ccache-g4-${{ inputs.pgo }}${{ inputs.opt }}-
             ccache-g4-${{ inputs.pgo }}-
             ccache-g4-4
 
@@ -214,6 +219,8 @@ jobs:
           cd powerfox-browser
           cp mozconfigs/g4-10.5 .mozconfig
           echo 'ac_add_options --with-ccache=ccache' >> .mozconfig
+          sed -i '' 's/^ac_add_options --enable-optimize=.*/ac_add_options --enable-optimize=${{ inputs.opt }}/' .mozconfig
+          grep enable-optimize .mozconfig
           case "${{ inputs.pgo }}" in
             generate)
               # Plain (non-atomic) counters: 64-bit atomics are library calls on 32-bit PowerPC.
@@ -248,7 +255,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ~/.ccache
-          key: ccache-g4-${{ inputs.pgo }}-${{ github.run_id }}
+          key: ccache-g4-${{ inputs.pgo }}${{ inputs.opt }}-${{ github.run_id }}
 
       - name: Add FFmpeg libraries
         env:
