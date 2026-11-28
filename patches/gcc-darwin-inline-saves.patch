@@ -1,0 +1,15 @@
+--- a/gcc/config/rs6000/rs6000-logue.cc
++++ b/gcc/config/rs6000/rs6000-logue.cc
+@@ -372,6 +372,12 @@
+ 	strategy |= SAVE_INLINE_FPRS | REST_INLINE_FPRS;
+       if (info->first_gp_reg_save > 29)
+ 	strategy |= SAVE_INLINE_GPRS | REST_INLINE_GPRS;
++      /* As for ELF: when optimizing for speed, save and restore in line.
++	 The out-of-line saveGPR/restGPRx routines cost a call and an
++	 mtlr->blr dependency, and they rule out separate shrink-wrapping.  */
++      if (optimize_function_for_speed_p (cfun))
++	strategy |= (SAVE_INLINE_FPRS | REST_INLINE_FPRS
++		     | SAVE_INLINE_GPRS | REST_INLINE_GPRS);
+       strategy |= SAVE_INLINE_VRS | REST_INLINE_VRS;
+     }
+   else

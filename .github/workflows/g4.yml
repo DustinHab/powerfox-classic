@@ -25,9 +25,14 @@ on:
         description: 'For pgo=use: name of the profile archive in powerfox-sdk (without .tar.*)'
         required: false
         default: ''
+      inline_saves:
+        description: 'GCC saves and restores registers in line in speed-optimized functions (no saveGPR/restGPRx calls)'
+        type: boolean
+        default: false
 
 env:
-  TOOLCHAIN_KEY: gcc-powerpc-13.4-xtools-0.7.0r0-v3
+  TOOLCHAIN_KEY: gcc-powerpc-13.4-xtools-0.7.0r0-v3${{ inputs.inline_saves && '-inl' || '' }}
+  CCACHE_KEY: ccache-g4-${{ inputs.pgo }}${{ inputs.opt }}${{ inputs.inline_saves && '-inl' || '' }}
   TC: /opt/gcc-powerpc
   TARGET: powerpc-apple-darwin9.8.0
 
@@ -72,10 +77,20 @@ jobs:
           make install
           ls "$TC/bin"
 
+      - name: Check out patches
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
+        with:
+          path: pf
+          sparse-checkout: patches
+
       - name: Build GCC
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           git clone --depth 1 -b gcc-13-4-darwin https://github.com/Jazzzny/gcc-13-branch-panther.git gcc
+          if [ "${{ inputs.inline_saves }}" = true ]; then
+            git -C gcc apply --verbose "$GITHUB_WORKSPACE/pf/patches/gcc-darwin-inline-saves.patch"
+          fi
           (cd gcc && ./contrib/download_prerequisites)
           mkdir -p "$TC/$TARGET/bin"
           # darwin-xtools has no dsymutil; the Darwin driver runs it after linking with -g.
@@ -110,6 +125,16 @@ jobs:
           "$TC/bin/$TARGET-gcc" -isysroot "$TC/SDKs/MacOSX10.5.sdk" -mcpu=7450 -O2 t.c -o t
           "$TC/bin/$TARGET-g++" -isysroot "$TC/SDKs/MacOSX10.5.sdk" -mcpu=7450 -O2 -static-libgcc -static-libstdc++ t.cpp -o tpp
           "$TC/bin/otool" -hv t tpp
+          # A function that keeps many values across calls: with inline_saves its prologue
+          # must store the registers itself instead of calling saveGPR.
+          printf 'extern int g(int);
+int f(int a,int b,int c,int d,int e,int h){int x=g(a),y=g(b),z=g(c),w=g(d),v=g(e),u=g(h);return g(x+y)+g(z+w)+g(v+u)+x*y*z*w*v*u+a+b+c+d+e+h;}
+' > s.c
+          "$TC/bin/$TARGET-gcc" -isysroot "$TC/SDKs/MacOSX10.5.sdk" -mcpu=7450 -O2 -S s.c -o s.s
+          grep -cE 'saveGPR|restGPR' s.s || true
+          if [ "${{ inputs.inline_saves }}" = true ] && grep -qE 'saveGPR|restGPR' s.s; then
+            echo "inline_saves: the compiler still calls saveGPR/restGPR"; exit 1
+          fi
 
       - name: Upload toolchain logs on failure
         if: failure()
@@ -203,10 +228,10 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.ccache
-          key: ccache-g4-${{ inputs.pgo }}${{ inputs.opt }}-${{ github.run_id }}
+          key: ${{ env.CCACHE_KEY }}-${{ github.run_id }}
           # Separate caches per mode, so instrumented objects do not push out the normal ones.
           restore-keys: |
-            ccache-g4-${{ inputs.pgo }}${{ inputs.opt }}-
+            ${{ env.CCACHE_KEY }}-
             ccache-g4-${{ inputs.pgo }}-
             ccache-g4-4
 
@@ -277,7 +302,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ~/.ccache
-          key: ccache-g4-${{ inputs.pgo }}${{ inputs.opt }}-${{ github.run_id }}
+          key: ${{ env.CCACHE_KEY }}-${{ github.run_id }}
 
       - name: Add FFmpeg libraries
         env:
