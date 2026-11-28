@@ -74,7 +74,9 @@ jobs:
             AR_FOR_TARGET="$TC/bin/ar" RANLIB_FOR_TARGET="$TC/bin/ranlib" NM_FOR_TARGET="$TC/bin/nm" \
             LIPO_FOR_TARGET="$TC/bin/lipo" STRIP_FOR_TARGET="$TC/bin/strip" \
             --enable-languages=c,c++ --disable-multilib --disable-nls --disable-bootstrap \
-            --with-system-zlib
+            --with-system-zlib \
+            --disable-libssp --disable-libgomp --disable-libatomic --disable-libquadmath \
+            --disable-libitm --disable-libsanitizer --disable-libvtv
           make -j"$(sysctl -n hw.ncpu)"
           make install
           "$TC/bin/$TARGET-gcc" --version
@@ -87,6 +89,16 @@ jobs:
           "$TC/bin/$TARGET-gcc" -isysroot "$TC/SDKs/MacOSX10.5.sdk" -mcpu=7450 -O2 t.c -o t
           "$TC/bin/$TARGET-g++" -isysroot "$TC/SDKs/MacOSX10.5.sdk" -mcpu=7450 -O2 -static-libgcc -static-libstdc++ t.cpp -o tpp
           "$TC/bin/otool" -hv t tpp
+
+      - name: Upload toolchain logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: toolchain-logs-${{ github.run_number }}
+          path: |
+            gb/config.log
+            gb/powerpc-apple-darwin9.8.0/*/config.log
+          if-no-files-found: ignore
 
       - name: Remove SDK before caching
         if: steps.cache.outputs.cache-hit != 'true'
