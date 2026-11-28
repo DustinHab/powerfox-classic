@@ -64,13 +64,16 @@ jobs:
           git clone --depth 1 -b gcc-13-4-darwin https://github.com/Jazzzny/gcc-13-branch-panther.git gcc
           (cd gcc && ./contrib/download_prerequisites)
           mkdir -p "$TC/$TARGET/bin"
-          for t in as ld ar ranlib nm strip lipo otool libtool; do
+          # darwin-xtools has no dsymutil; the Darwin driver runs it after linking with -g.
+          # No dSYM bundles are needed, so a no-op stands in.
+          printf '#!/bin/sh\nexit 0\n' > "$TC/bin/dsymutil" && chmod +x "$TC/bin/dsymutil"
+          for t in as ld ar ranlib nm strip lipo otool libtool dsymutil; do
             [ -e "$TC/bin/$t" ] && ln -sf "../../bin/$t" "$TC/$TARGET/bin/$t"
           done
           mkdir gb && cd gb
           ../gcc/configure --target="$TARGET" --prefix="$TC" \
             --with-sysroot="$TC/SDKs/MacOSX10.5.sdk" \
-            --with-as="$TC/bin/as" --with-ld="$TC/bin/ld" \
+            --with-as="$TC/bin/as" --with-ld="$TC/bin/ld" --with-dsymutil="$TC/bin/dsymutil" \
             AR_FOR_TARGET="$TC/bin/ar" RANLIB_FOR_TARGET="$TC/bin/ranlib" NM_FOR_TARGET="$TC/bin/nm" \
             LIPO_FOR_TARGET="$TC/bin/lipo" STRIP_FOR_TARGET="$TC/bin/strip" \
             --enable-languages=c,c++ --disable-multilib --disable-nls --disable-bootstrap \
