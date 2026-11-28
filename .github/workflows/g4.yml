@@ -238,6 +238,28 @@ jobs:
           EOF
               ;;
           esac
+          if [ "${{ inputs.pgo }}" != none ]; then
+            # GCC's profile instrumentation breaks Objective-C metadata on Darwin ("Undefined
+            # local symbol L_OBJC_SelRef_..." from the assembler), so compile .m/.mm files
+            # without the profile flags. Everything else, and every link, keeps them.
+            for c in gcc g++; do
+              {
+                echo '#!/bin/bash'
+                echo 'objc='
+                echo 'for a in "$@"; do case "$a" in *.m|*.mm) objc=1;; esac; done'
+                echo 'if [ -n "$objc" ]; then'
+                echo '  args=()'
+                echo '  for a in "$@"; do case "$a" in -fprofile-*|-Wno-missing-profile|-Wno-coverage-mismatch) ;; *) args+=("$a");; esac; done'
+                echo "  exec $TC/bin/$TARGET-$c \"\${args[@]}\""
+                echo 'fi'
+                echo "exec $TC/bin/$TARGET-$c \"\$@\""
+              } > "$TC/bin/pgo-$c"
+              chmod +x "$TC/bin/pgo-$c"
+            done
+            cat "$TC/bin/pgo-g++"
+            sed -i '' "s|$TC/bin/$TARGET-gcc |$TC/bin/pgo-gcc |; s|$TC/bin/$TARGET-g++ |$TC/bin/pgo-g++ |" .mozconfig
+            grep -E '^(CC|CXX)=' .mozconfig
+          fi
           tail -4 .mozconfig
           export PATH="$TC/bin:$PATH"
           # pkg-config may only see target packages (the PowerPC libffi).
