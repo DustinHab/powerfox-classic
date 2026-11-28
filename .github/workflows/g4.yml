@@ -11,6 +11,16 @@ on:
         description: 'Build label'
         required: true
         default: 'test'
+      pgo:
+        description: 'Profile-guided optimization: none, generate (instrumented build) or use'
+        required: true
+        default: 'none'
+        type: choice
+        options: [none, generate, use]
+      pgo_data:
+        description: 'For pgo=use: name of the profile archive in powerfox-sdk (without .tar.xz)'
+        required: false
+        default: ''
 
 env:
   TOOLCHAIN_KEY: gcc-powerpc-13.4-xtools-0.7.0r0-v3
@@ -141,6 +151,12 @@ jobs:
           GIT_SSH_COMMAND="ssh -i ~/.ssh/sdk_key -o StrictHostKeyChecking=accept-new" \
             git clone --depth 1 git@github.com:DustinHab/powerfox-sdk.git sdkrepo
           tar xzf sdkrepo/MacOSX10.5.sdk.tar.gz -C "$TC/SDKs"
+          if [ "${{ inputs.pgo }}" = use ]; then
+            # Profile data (.gcda) recorded on a G4 with the instrumented build, stored with
+            # their absolute paths in this runner's object directory.
+            tar xJf "sdkrepo/${{ inputs.pgo_data }}.tar.xz" -C /
+            find "$GITHUB_WORKSPACE" -name '*.gcda' | wc -l
+          fi
           rm -rf sdkrepo ~/.ssh/sdk_key
 
       - name: Install dependencies
@@ -183,8 +199,11 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.ccache
-          key: ccache-g4-${{ github.run_id }}
-          restore-keys: ccache-g4-
+          key: ccache-g4-${{ inputs.pgo }}-${{ github.run_id }}
+          # Separate caches per mode, so instrumented objects do not push out the normal ones.
+          restore-keys: |
+            ccache-g4-${{ inputs.pgo }}-
+            ccache-g4-4
 
       - name: Build PowerFox
         env:
@@ -195,6 +214,24 @@ jobs:
           cd powerfox-browser
           cp mozconfigs/g4-10.5 .mozconfig
           echo 'ac_add_options --with-ccache=ccache' >> .mozconfig
+          case "${{ inputs.pgo }}" in
+            generate)
+              # Plain (non-atomic) counters: 64-bit atomics are library calls on 32-bit PowerPC.
+              cat >> .mozconfig <<'EOF'
+          CFLAGS="$CFLAGS -fprofile-generate -fprofile-update=single"
+          CXXFLAGS="$CXXFLAGS -fprofile-generate -fprofile-update=single"
+          LDFLAGS="$LDFLAGS -fprofile-generate"
+          EOF
+              ;;
+            use)
+              # Code the training did not reach stays optimized as usual (partial training).
+              cat >> .mozconfig <<'EOF'
+          CFLAGS="$CFLAGS -fprofile-use -fprofile-partial-training -fprofile-correction -Wno-coverage-mismatch -Wno-missing-profile"
+          CXXFLAGS="$CXXFLAGS -fprofile-use -fprofile-partial-training -fprofile-correction -Wno-coverage-mismatch -Wno-missing-profile"
+          EOF
+              ;;
+          esac
+          tail -4 .mozconfig
           export PATH="$TC/bin:$PATH"
           # pkg-config may only see target packages (the PowerPC libffi).
           unset PKG_CONFIG_PATH
@@ -211,7 +248,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ~/.ccache
-          key: ccache-g4-${{ github.run_id }}
+          key: ccache-g4-${{ inputs.pgo }}-${{ github.run_id }}
 
       - name: Add FFmpeg libraries
         env:
@@ -236,6 +273,11 @@ jobs:
         run: |
           cp -R powerfox-browser/obj-powerpc-apple-darwin/dist/powerfox/PowerFox.app .
           zip -qry "powerfox-${BASILISK_VERSION}-${{ inputs.label }}.zip" PowerFox.app
+          # Record where the instrumented build writes its profile data (GCOV_PREFIX on the G4
+          # prepends to these absolute paths).
+          if [ "${{ inputs.pgo }}" = generate ]; then
+            echo "object directory: $GITHUB_WORKSPACE/powerfox-browser/obj-powerpc-apple-darwin"
+          fi
 
       - name: Upload
         uses: actions/upload-artifact@v7
