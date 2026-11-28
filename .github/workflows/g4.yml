@@ -222,6 +222,16 @@ jobs:
           mkdir ff && unzip -q 10.5-G4.zip -d ff
           cp -p ff/10.5-G4/libavcodec.61.dylib ff/10.5-G4/libavutil.59.dylib "$APP/Contents/MacOS/"
 
+      - name: Check library references
+        run: |
+          # Nothing may depend on the toolchain prefix: Mac OS X 10.5 only has its own libraries.
+          APP="powerfox-browser/obj-powerpc-apple-darwin/dist/powerfox/PowerFox.app"
+          bad=0
+          for f in "$APP"/Contents/MacOS/*; do
+            "$TC/bin/otool" -L "$f" 2>/dev/null | grep -q /opt/gcc-powerpc && { echo "$f:"; "$TC/bin/otool" -L "$f" | grep /opt/gcc-powerpc; bad=1; }
+          done
+          exit $bad
+
       - name: Zip
         run: |
           cp -R powerfox-browser/obj-powerpc-apple-darwin/dist/powerfox/PowerFox.app .
