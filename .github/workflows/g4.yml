@@ -1,0 +1,200 @@
+name: PowerFox G4
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform_ref:
+        description: 'Branch of DustinHab/platform-uxp'
+        required: true
+        default: 'g4'
+      label:
+        description: 'Build label'
+        required: true
+        default: 'test'
+
+env:
+  TOOLCHAIN_KEY: gcc-powerpc-13.4-xtools-0.7.0r0-v1
+  TC: /opt/gcc-powerpc
+  TARGET: powerpc-apple-darwin9.8.0
+
+jobs:
+  toolchain:
+    runs-on: macos-26
+    timeout-minutes: 300
+    steps:
+      - name: Look up toolchain
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: /opt/gcc-powerpc
+          key: ${{ env.TOOLCHAIN_KEY }}
+          lookup-only: true
+
+      - name: Fetch SDK
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          SDK_KEY: ${{ secrets.SDK_KEY }}
+        run: |
+          sudo mkdir -p "$TC/SDKs" && sudo chown -R "$USER" "$TC"
+          mkdir -p ~/.ssh && printf '%s\n' "$SDK_KEY" > ~/.ssh/sdk_key && chmod 600 ~/.ssh/sdk_key
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/sdk_key -o StrictHostKeyChecking=accept-new" \
+            git clone --depth 1 git@github.com:DustinHab/powerfox-sdk.git sdkrepo
+          tar xzf sdkrepo/MacOSX10.5.sdk.tar.gz -C "$TC/SDKs"
+          rm -rf sdkrepo ~/.ssh/sdk_key
+          ls "$TC/SDKs/MacOSX10.5.sdk"
+
+      - name: Build darwin-xtools
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/Jazzzny/darwin-xtools-powerfox.git xtools
+          mkdir xb && cd xb
+          cmake -C ../xtools/build.cmake ../xtools
+          make -j"$(sysctl -n hw.ncpu)"
+          make install
+          ls "$TC/bin"
+
+      - name: Build GCC
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 -b gcc-13-4-darwin https://github.com/Jazzzny/gcc-13-branch-panther.git gcc
+          (cd gcc && ./contrib/download_prerequisites)
+          mkdir -p "$TC/$TARGET/bin"
+          for t in as ld ar ranlib nm strip lipo otool libtool; do
+            [ -e "$TC/bin/$t" ] && ln -sf "../../bin/$t" "$TC/$TARGET/bin/$t"
+          done
+          mkdir gb && cd gb
+          ../gcc/configure --target="$TARGET" --prefix="$TC" \
+            --with-sysroot="$TC/SDKs/MacOSX10.5.sdk" \
+            --with-as="$TC/bin/as" --with-ld="$TC/bin/ld" \
+            AR_FOR_TARGET="$TC/bin/ar" RANLIB_FOR_TARGET="$TC/bin/ranlib" NM_FOR_TARGET="$TC/bin/nm" \
+            LIPO_FOR_TARGET="$TC/bin/lipo" STRIP_FOR_TARGET="$TC/bin/strip" \
+            --enable-languages=c,c++ --disable-multilib --disable-nls --disable-bootstrap
+          make -j"$(sysctl -n hw.ncpu)"
+          make install
+          "$TC/bin/$TARGET-gcc" --version
+
+      - name: Test toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          printf '#include <stdio.h>\nint main(void){printf("ok\\n");return 0;}\n' > t.c
+          printf '#include <string>\n#include <cstdio>\nint main(){std::string s("ok");std::puts(s.c_str());}\n' > t.cpp
+          "$TC/bin/$TARGET-gcc" -isysroot "$TC/SDKs/MacOSX10.5.sdk" -mcpu=7450 -O2 t.c -o t
+          "$TC/bin/$TARGET-g++" -isysroot "$TC/SDKs/MacOSX10.5.sdk" -mcpu=7450 -O2 -static-libgcc -static-libstdc++ t.cpp -o tpp
+          "$TC/bin/otool" -hv t tpp
+
+      - name: Remove SDK before caching
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: rm -rf "$TC/SDKs/MacOSX10.5.sdk"
+
+      - name: Save toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: /opt/gcc-powerpc
+          key: ${{ env.TOOLCHAIN_KEY }}
+
+  browser:
+    needs: toolchain
+    runs-on: macos-26
+    timeout-minutes: 360
+    steps:
+      - name: Prepare /opt
+        run: sudo mkdir -p "$TC" && sudo chown -R "$USER" "$TC"
+
+      - name: Restore toolchain
+        uses: actions/cache/restore@v6
+        with:
+          path: /opt/gcc-powerpc
+          key: ${{ env.TOOLCHAIN_KEY }}
+          fail-on-cache-miss: true
+
+      - name: Fetch SDK
+        env:
+          SDK_KEY: ${{ secrets.SDK_KEY }}
+        run: |
+          mkdir -p "$TC/SDKs" ~/.ssh && printf '%s\n' "$SDK_KEY" > ~/.ssh/sdk_key && chmod 600 ~/.ssh/sdk_key
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/sdk_key -o StrictHostKeyChecking=accept-new" \
+            git clone --depth 1 git@github.com:DustinHab/powerfox-sdk.git sdkrepo
+          tar xzf sdkrepo/MacOSX10.5.sdk.tar.gz -C "$TC/SDKs"
+          rm -rf sdkrepo ~/.ssh/sdk_key
+
+      - name: Install dependencies
+        run: brew install yasm nasm ccache
+
+      - name: Install Python 3.13
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Check out PowerFox
+        uses: actions/checkout@v7
+        with:
+          path: powerfox-browser
+
+      - name: Check out platform
+        run: |
+          git clone --depth 1 --single-branch -b "${{ inputs.platform_ref }}" \
+            https://github.com/DustinHab/platform-uxp.git powerfox-browser/platform
+          git -C powerfox-browser/platform log -1 --format='%H %s'
+
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.ccache
+          key: ccache-g4-${{ github.run_id }}
+          restore-keys: ccache-g4-
+
+      - name: Build PowerFox
+        env:
+          CCACHE_DIR: /Users/runner/.ccache
+          CCACHE_MAXSIZE: 5G
+          CCACHE_COMPRESS: '1'
+        run: |
+          cd powerfox-browser
+          cp mozconfigs/g4-10.5 .mozconfig
+          echo 'ac_add_options --with-ccache=ccache' >> .mozconfig
+          export PATH="$TC/bin:$PATH"
+          export BASILISK_VERSION="26.4.1-g4.${{ github.run_number }}"
+          echo "BASILISK_VERSION=$BASILISK_VERSION" >> "$GITHUB_ENV"
+          ccache -z
+          ./mach build
+          ./mach package
+          ccache -s
+
+      - name: Save compiler cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.ccache
+          key: ccache-g4-${{ github.run_id }}
+
+      - name: Add FFmpeg libraries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APP="powerfox-browser/obj-powerpc-apple-darwin/dist/powerfox/PowerFox.app"
+          gh release download ffmpeg-7.1.5 -p "10.5-G4.zip" --repo Jazzzny/powerfox-ffmpeg-enabler
+          mkdir ff && unzip -q 10.5-G4.zip -d ff
+          cp -p ff/10.5-G4/libavcodec.61.dylib ff/10.5-G4/libavutil.59.dylib "$APP/Contents/MacOS/"
+
+      - name: Zip
+        run: |
+          cp -R powerfox-browser/obj-powerpc-apple-darwin/dist/powerfox/PowerFox.app .
+          zip -qry "powerfox-${BASILISK_VERSION}-${{ inputs.label }}.zip" PowerFox.app
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: powerfox-${{ env.BASILISK_VERSION }}-${{ inputs.label }}
+          path: powerfox-*.zip
+          retention-days: 14
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs-${{ github.run_number }}
+          path: |
+            powerfox-browser/obj-powerpc-apple-darwin/config.log
+            powerfox-browser/obj-powerpc-apple-darwin/js/src/config.log
+          if-no-files-found: ignore

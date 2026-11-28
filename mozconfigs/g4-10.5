@@ -1,0 +1,30 @@
+# PowerFox Classic for Mac OS X 10.5 on G4 (7450 family), cross-built on Apple Silicon.
+# Mirrors the configure options of the official 26.4.1 10.5-g4 build (about:buildconfig).
+
+mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-powerpc-apple-darwin
+
+CC="/opt/gcc-powerpc/bin/powerpc-apple-darwin9.8.0-gcc -isysroot /opt/gcc-powerpc/SDKs/MacOSX10.5.sdk -mcpu=7450 -mtune=7450 -maltivec -fpermissive -w"
+CXX="/opt/gcc-powerpc/bin/powerpc-apple-darwin9.8.0-g++ -isysroot /opt/gcc-powerpc/SDKs/MacOSX10.5.sdk -mcpu=7450 -mtune=7450 -maltivec -fpermissive -w"
+HOST_CC=clang
+HOST_CXX=clang++
+LD=/opt/gcc-powerpc/bin/ld
+YASM=yasm
+
+ac_add_options --host=aarch64-apple-darwin
+ac_add_options --target=powerpc-apple-darwin
+ac_add_options --enable-application=basilisk
+ac_add_options --enable-macos-target=10.5
+ac_add_options --with-macos-sdk=/opt/gcc-powerpc/SDKs/MacOSX10.5.sdk
+
+ac_add_options --disable-apple-media
+ac_add_options --enable-bundled-fonts
+ac_add_options --enable-devtools
+ac_add_options --disable-gamepad
+ac_add_options --disable-necko-wifi
+ac_add_options --enable-optimize=-O3
+ac_add_options --enable-release
+ac_add_options --disable-strip
+ac_add_options --disable-tests
+ac_add_options --enable-webrtc
+ac_add_options --with-branding=basilisk/branding/powerfox
+ac_add_options --with-distribution-id=com.jazzzny
