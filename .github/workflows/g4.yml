@@ -228,10 +228,10 @@ jobs:
           path: ~/.ccache
           key: ${{ env.CCACHE_KEY }}-${{ github.run_id }}
           # Separate caches per mode, so instrumented objects do not push out the normal ones.
+          # No fallback to other modes: their objects never match and cost a multi-GB download
+          # (the repository keeps 10 GB of caches, so the toolchain must not be pushed out).
           restore-keys: |
             ${{ env.CCACHE_KEY }}-
-            ccache-g4-${{ inputs.pgo }}-
-            ccache-g4-4
 
       - name: Build PowerFox
         env:
