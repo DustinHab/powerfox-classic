@@ -12,6 +12,9 @@ HOST_AR=/usr/bin/ar
 HOST_RANLIB=/usr/bin/ranlib
 LD=/opt/gcc-powerpc/bin/ld
 YASM=yasm
+# 64-bit atomics (__atomic_*_8) on 32-bit PowerPC, linked statically like the official build.
+# ld64 searches archives regardless of their position on the command line.
+LDFLAGS="/opt/gcc-powerpc/libatomic-static.a"
 
 ac_add_options --host=aarch64-apple-darwin
 ac_add_options --target=powerpc-apple-darwin

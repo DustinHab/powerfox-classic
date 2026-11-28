@@ -13,7 +13,7 @@ on:
         default: 'test'
 
 env:
-  TOOLCHAIN_KEY: gcc-powerpc-13.4-xtools-0.7.0r0-v2
+  TOOLCHAIN_KEY: gcc-powerpc-13.4-xtools-0.7.0r0-v3
   TC: /opt/gcc-powerpc
   TARGET: powerpc-apple-darwin9.8.0
 
@@ -78,11 +78,15 @@ jobs:
             LIPO_FOR_TARGET="$TC/bin/lipo" STRIP_FOR_TARGET="$TC/bin/strip" \
             --enable-languages=c,c++,objc,obj-c++ --disable-multilib --disable-nls --disable-bootstrap \
             --with-system-zlib \
-            --disable-libssp --disable-libgomp --disable-libatomic --disable-libquadmath \
+            --disable-libssp --disable-libgomp --disable-libquadmath \
             --disable-libitm --disable-libsanitizer --disable-libvtv
           make -j"$(sysctl -n hw.ncpu)"
           make install
           "$TC/bin/$TARGET-gcc" --version
+          # 64-bit atomics on 32-bit PowerPC come from libatomic; the official build links it
+          # statically into XUL. Keep the static archive at a fixed path for the mozconfig.
+          find "$TC" -name libatomic.a
+          cp "$(find "$TC" -name libatomic.a | head -1)" "$TC/libatomic-static.a"
 
       - name: Test toolchain
         if: steps.cache.outputs.cache-hit != 'true'
