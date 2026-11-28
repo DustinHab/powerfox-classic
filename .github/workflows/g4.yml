@@ -47,6 +47,11 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           git clone --depth 1 https://github.com/Jazzzny/darwin-xtools-powerfox.git xtools
+          # libtool/ranlib flushes and frees its output buffer in 8 KB steps, but Apple Silicon
+          # has 16 KB pages: freeing half a page drops the whole page and the next write fails
+          # with EFAULT ("can't write to output file (Bad address)").
+          sed -i '' 's/host_pagesize = 0x2000;/host_pagesize = 0x4000;/' xtools/cctools/misc/libtool.c
+          grep -n 'host_pagesize = 0x4000;' xtools/cctools/misc/libtool.c
           mkdir xb && cd xb
           cmake -C ../xtools/build.cmake ../xtools
           make -j"$(sysctl -n hw.ncpu)"
