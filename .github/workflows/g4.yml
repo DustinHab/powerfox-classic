@@ -68,7 +68,8 @@ jobs:
             --with-as="$TC/bin/as" --with-ld="$TC/bin/ld" \
             AR_FOR_TARGET="$TC/bin/ar" RANLIB_FOR_TARGET="$TC/bin/ranlib" NM_FOR_TARGET="$TC/bin/nm" \
             LIPO_FOR_TARGET="$TC/bin/lipo" STRIP_FOR_TARGET="$TC/bin/strip" \
-            --enable-languages=c,c++ --disable-multilib --disable-nls --disable-bootstrap
+            --enable-languages=c,c++ --disable-multilib --disable-nls --disable-bootstrap \
+            --with-system-zlib
           make -j"$(sysctl -n hw.ncpu)"
           make install
           "$TC/bin/$TARGET-gcc" --version
