@@ -12,9 +12,14 @@ HOST_AR=/usr/bin/ar
 HOST_RANLIB=/usr/bin/ranlib
 LD=/opt/gcc-powerpc/bin/ld
 YASM=yasm
+# Same extra flags as the official build (about:buildconfig): GCC 6+ needs -flifetime-dse=1 and
+# -fno-sized-deallocation for this code base, and the GCC runtime libraries are linked statically
+# (Mac OS X 10.5 has no libstdc++ or libgcc_s from GCC 13).
+CFLAGS="-flifetime-dse=1 -static-libgcc"
+CXXFLAGS="-fno-sized-deallocation -flifetime-dse=1 -static-libgcc -static-libstdc++"
 # 64-bit atomics (__atomic_*_8) on 32-bit PowerPC, linked statically like the official build.
 # ld64 searches archives regardless of their position on the command line.
-LDFLAGS="/opt/gcc-powerpc/libatomic-static.a"
+LDFLAGS="-static-libgcc -static-libstdc++ /opt/gcc-powerpc/libatomic-static.a"
 
 ac_add_options --host=aarch64-apple-darwin
 ac_add_options --target=powerpc-apple-darwin
