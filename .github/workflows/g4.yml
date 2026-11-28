@@ -127,9 +127,7 @@ jobs:
           "$TC/bin/otool" -hv t tpp
           # A function that keeps many values across calls: with inline_saves its prologue
           # must store the registers itself instead of calling saveGPR.
-          printf 'extern int g(int);
-int f(int a,int b,int c,int d,int e,int h){int x=g(a),y=g(b),z=g(c),w=g(d),v=g(e),u=g(h);return g(x+y)+g(z+w)+g(v+u)+x*y*z*w*v*u+a+b+c+d+e+h;}
-' > s.c
+          printf 'extern int g(int);\nint f(int a,int b,int c,int d,int e,int h){int x=g(a),y=g(b),z=g(c),w=g(d),v=g(e),u=g(h);return g(x+y)+g(z+w)+g(v+u)+x*y*z*w*v*u+a+b+c+d+e+h;}\n' > s.c
           "$TC/bin/$TARGET-gcc" -isysroot "$TC/SDKs/MacOSX10.5.sdk" -mcpu=7450 -O2 -S s.c -o s.s
           grep -cE 'saveGPR|restGPR' s.s || true
           if [ "${{ inputs.inline_saves }}" = true ] && grep -qE 'saveGPR|restGPR' s.s; then
