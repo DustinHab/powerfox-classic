@@ -158,6 +158,23 @@ jobs:
             https://github.com/DustinHab/platform-uxp.git powerfox-browser/platform
           git -C powerfox-browser/platform log -1 --format='%H %s'
 
+      - name: Build libffi for PowerPC
+        run: |
+          # js/ffi.configure forces a system libffi on PowerPC (found with pkg-config); the
+          # official build links a static PowerPC libffi into XUL. Without this, pkg-config
+          # picks up the runner's own libffi from the macOS 26 SDK.
+          curl -fsSL -o libffi.tar.gz https://github.com/libffi/libffi/releases/download/v3.4.6/libffi-3.4.6.tar.gz
+          tar xzf libffi.tar.gz
+          cd libffi-3.4.6
+          ./configure --host="$TARGET" --prefix="$HOME/ffi-ppc" --disable-shared --enable-static \
+            --disable-docs --disable-multi-os-directory \
+            CC="$TC/bin/$TARGET-gcc -isysroot $TC/SDKs/MacOSX10.5.sdk -mcpu=7450 -mtune=7450 -O2" \
+            AR="$TC/bin/ar" RANLIB="$TC/bin/ranlib" NM="$TC/bin/nm"
+          make -j"$(sysctl -n hw.ncpu)"
+          make install
+          ls "$HOME/ffi-ppc/lib" "$HOME/ffi-ppc/lib/pkgconfig"
+          "$TC/bin/otool" -hv "$HOME/ffi-ppc/lib/libffi.a" | head -5
+
       - name: Restore compiler cache
         uses: actions/cache/restore@v6
         with:
@@ -175,6 +192,9 @@ jobs:
           cp mozconfigs/g4-10.5 .mozconfig
           echo 'ac_add_options --with-ccache=ccache' >> .mozconfig
           export PATH="$TC/bin:$PATH"
+          # pkg-config may only see target packages (the PowerPC libffi).
+          unset PKG_CONFIG_PATH
+          export PKG_CONFIG_LIBDIR="$HOME/ffi-ppc/lib/pkgconfig"
           export BASILISK_VERSION="26.4.1-g4.${{ github.run_number }}"
           echo "BASILISK_VERSION=$BASILISK_VERSION" >> "$GITHUB_ENV"
           ccache -z
