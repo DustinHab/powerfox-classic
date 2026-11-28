@@ -7,6 +7,9 @@ CC="/opt/gcc-powerpc/bin/powerpc-apple-darwin9.8.0-gcc -isysroot /opt/gcc-powerp
 CXX="/opt/gcc-powerpc/bin/powerpc-apple-darwin9.8.0-g++ -isysroot /opt/gcc-powerpc/SDKs/MacOSX10.5.sdk -mcpu=7450 -mtune=7450 -maltivec -fpermissive -w"
 HOST_CC=clang
 HOST_CXX=clang++
+# The cross tools come first in PATH; host archives (arm64) need Apple's ar and ranlib.
+HOST_AR=/usr/bin/ar
+HOST_RANLIB=/usr/bin/ranlib
 LD=/opt/gcc-powerpc/bin/ld
 YASM=yasm
 
