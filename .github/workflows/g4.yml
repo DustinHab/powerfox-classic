@@ -181,7 +181,10 @@ jobs:
           if [ "${{ inputs.pgo }}" = use ]; then
             # Profile data (.gcda) recorded on a G4 with the instrumented build, stored with
             # their absolute paths in this runner's object directory.
-            tar xf "sdkrepo/${{ inputs.pgo_data }}".tar.* -C /
+            # (Extracting straight into / fails: tar may not set the times of /Users.)
+            mkdir -p "$HOME/pgo-data"
+            tar xf "sdkrepo/${{ inputs.pgo_data }}".tar.* -C "$HOME/pgo-data"
+            cp -R "$HOME/pgo-data/Users/runner/." "$HOME/"
             find "$GITHUB_WORKSPACE" -name '*.gcda' | wc -l
           fi
           rm -rf sdkrepo ~/.ssh/sdk_key
