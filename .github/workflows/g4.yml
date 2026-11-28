@@ -181,11 +181,11 @@ jobs:
           if [ "${{ inputs.pgo }}" = use ]; then
             # Profile data (.gcda) recorded on a G4 with the instrumented build, stored with
             # their absolute paths in this runner's object directory.
-            # (Extracting straight into / fails: tar may not set the times of /Users.)
+            # Unpacked outside the workspace: checkout empties powerfox-browser, so the files
+            # are copied into the object directory right before the build.
             mkdir -p "$HOME/pgo-data"
             tar xf "sdkrepo/${{ inputs.pgo_data }}".tar.* -C "$HOME/pgo-data"
-            cp -R "$HOME/pgo-data/Users/runner/." "$HOME/"
-            find "$GITHUB_WORKSPACE" -name '*.gcda' | wc -l
+            find "$HOME/pgo-data" -name '*.gcda' | wc -l
           fi
           rm -rf sdkrepo ~/.ssh/sdk_key
 
@@ -287,6 +287,11 @@ jobs:
             grep -E '^(CC|CXX)=' .mozconfig
           fi
           tail -4 .mozconfig
+          if [ "${{ inputs.pgo }}" = use ]; then
+            cp -R "$HOME/pgo-data/Users/runner/." "$HOME/"
+            echo "profile files in the object directory: $(find obj-powerpc-apple-darwin -name '*.gcda' | wc -l)"
+            [ "$(find obj-powerpc-apple-darwin -name '*.gcda' | wc -l)" -gt 1000 ]
+          fi
           export PATH="$TC/bin:$PATH"
           # pkg-config may only see target packages (the PowerPC libffi).
           unset PKG_CONFIG_PATH
@@ -295,6 +300,11 @@ jobs:
           echo "BASILISK_VERSION=$BASILISK_VERSION" >> "$GITHUB_ENV"
           ccache -z
           ./mach build
+          if [ "${{ inputs.pgo }}" = use ]; then
+            # The build must not have cleared the object directory (then nothing used the profile).
+            echo "profile files after the build: $(find obj-powerpc-apple-darwin -name '*.gcda' | wc -l)"
+            [ "$(find obj-powerpc-apple-darwin -name '*.gcda' | wc -l)" -gt 1000 ]
+          fi
           ./mach package
           ccache -s
 
