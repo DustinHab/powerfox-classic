@@ -36,7 +36,7 @@ jobs:
           SDK_KEY: ${{ secrets.SDK_KEY }}
         run: |
           sudo mkdir -p "$TC/SDKs" && sudo chown -R "$USER" "$TC"
-          mkdir -p ~/.ssh && printf '%s\n' "$SDK_KEY" > ~/.ssh/sdk_key && chmod 600 ~/.ssh/sdk_key
+          mkdir -p ~/.ssh && printf '%s\n' "$SDK_KEY" | tr -d '\r' > ~/.ssh/sdk_key && chmod 600 ~/.ssh/sdk_key
           GIT_SSH_COMMAND="ssh -i ~/.ssh/sdk_key -o StrictHostKeyChecking=accept-new" \
             git clone --depth 1 git@github.com:DustinHab/powerfox-sdk.git sdkrepo
           tar xzf sdkrepo/MacOSX10.5.sdk.tar.gz -C "$TC/SDKs"
@@ -112,7 +112,7 @@ jobs:
         env:
           SDK_KEY: ${{ secrets.SDK_KEY }}
         run: |
-          mkdir -p "$TC/SDKs" ~/.ssh && printf '%s\n' "$SDK_KEY" > ~/.ssh/sdk_key && chmod 600 ~/.ssh/sdk_key
+          mkdir -p "$TC/SDKs" ~/.ssh && printf '%s\n' "$SDK_KEY" | tr -d '\r' > ~/.ssh/sdk_key && chmod 600 ~/.ssh/sdk_key
           GIT_SSH_COMMAND="ssh -i ~/.ssh/sdk_key -o StrictHostKeyChecking=accept-new" \
             git clone --depth 1 git@github.com:DustinHab/powerfox-sdk.git sdkrepo
           tar xzf sdkrepo/MacOSX10.5.sdk.tar.gz -C "$TC/SDKs"
