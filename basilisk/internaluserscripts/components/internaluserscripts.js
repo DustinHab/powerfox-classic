@@ -17,6 +17,9 @@ const { Services } = Cu.import("resource://gre/modules/Services.jsm", {});
 const { XPCOMUtils } = Cu.import("resource://gre/modules/XPCOMUtils.jsm", {});
 
 const PREF_ENABLED = "browser.internal-userscripts.enabled";
+// The bundled scripts are polyfills for page scripts, so with JavaScript
+// switched off there is nothing to inject and no need to watch documents.
+const PREF_JAVASCRIPT = "javascript.enabled";
 
 function InternalUserscriptsService() {
   this.wrappedJSObject = this;
@@ -34,7 +37,8 @@ InternalUserscriptsService.prototype = {
       this._startup();
     } else if (topic === "quit-application") {
       this._shutdown();
-    } else if (topic === "nsPref:changed" && data === PREF_ENABLED) {
+    } else if (topic === "nsPref:changed" &&
+               (data === PREF_ENABLED || data === PREF_JAVASCRIPT)) {
       this._updateObserverState();
     } else if (topic === "document-element-inserted") {
       let win = subject && subject.defaultView;
@@ -51,6 +55,7 @@ InternalUserscriptsService.prototype = {
   _startup: function () {
     Services.obs.addObserver(this, "quit-application", false);
     Services.prefs.addObserver(PREF_ENABLED, this, false);
+    Services.prefs.addObserver(PREF_JAVASCRIPT, this, false);
     this._updateObserverState();
   },
 
@@ -64,13 +69,17 @@ InternalUserscriptsService.prototype = {
     try {
       Services.prefs.removeObserver(PREF_ENABLED, this);
     } catch (e) {}
+    try {
+      Services.prefs.removeObserver(PREF_JAVASCRIPT, this);
+    } catch (e) {}
     this._observingDocuments = false;
   },
 
   _updateObserverState: function () {
     let enabled = true;
     try {
-      enabled = Services.prefs.getBoolPref(PREF_ENABLED, true);
+      enabled = Services.prefs.getBoolPref(PREF_ENABLED, true) &&
+                Services.prefs.getBoolPref(PREF_JAVASCRIPT, true);
     } catch (e) {}
 
     if (enabled && !this._observingDocuments) {
@@ -85,7 +94,8 @@ InternalUserscriptsService.prototype = {
   },
 
   _inject: function (win) {
-    if (!Services.prefs.getBoolPref(PREF_ENABLED, true)) {
+    if (!Services.prefs.getBoolPref(PREF_ENABLED, true) ||
+        !Services.prefs.getBoolPref(PREF_JAVASCRIPT, true)) {
       return;
     }
     if (!win) {
