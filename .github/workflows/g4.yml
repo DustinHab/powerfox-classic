@@ -29,6 +29,10 @@ on:
         description: 'GCC saves and restores registers in line in speed-optimized functions (no saveGPR/restGPRx calls)'
         type: boolean
         default: false
+      mimalloc:
+        description: 'Replace the system allocator with mimalloc (--disable-jemalloc --enable-mimalloc)'
+        type: boolean
+        default: false
 
 env:
   TOOLCHAIN_KEY: gcc-powerpc-13.4-xtools-0.7.0r0-v3${{ inputs.inline_saves && '-inl' || '' }}
@@ -247,6 +251,9 @@ jobs:
           echo 'ac_add_options --with-ccache=ccache' >> .mozconfig
           sed -i '' 's/^ac_add_options --enable-optimize=.*/ac_add_options --enable-optimize=${{ inputs.opt }}/' .mozconfig
           grep enable-optimize .mozconfig
+          if [ "${{ inputs.mimalloc }}" = true ]; then
+            printf '%s\n' 'ac_add_options --disable-jemalloc' 'ac_add_options --enable-mimalloc' >> .mozconfig
+          fi
           case "${{ inputs.pgo }}" in
             generate)
               # Plain (non-atomic) counters: 64-bit atomics are library calls on 32-bit PowerPC.
