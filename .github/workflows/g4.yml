@@ -173,7 +173,10 @@ jobs:
     steps:
       - name: Clean up after earlier builds
         # A self-hosted runner keeps its workspace and home directory between builds.
-        run: rm -rf ff 10.5-G4.zip libffi.tar.gz libffi-3.4.6 PowerFox.app powerfox-*.zip "$HOME/ffi-ppc" "$HOME/pgo-data"
+        # The platform clone and the object directory are not removed by actions/checkout.
+        run: |
+          rm -rf ff 10.5-G4.zip libffi.tar.gz libffi-3.4.6 PowerFox.app powerfox-*.zip "$HOME/ffi-ppc" "$HOME/pgo-data"
+          rm -rf powerfox-browser/platform powerfox-browser/obj-powerpc-apple-darwin
 
       - name: Prepare /opt
         run: |
